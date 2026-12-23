@@ -1,0 +1,57 @@
+name: APK Derle
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v6
+
+      - name: Dosyalari kontrol et
+        run: |
+          eksik=0
+          for f in settings.gradle app/build.gradle app/src/main/AndroidManifest.xml \
+                   app/src/main/java/com/textoal/app/Brain.java \
+                   app/src/main/java/com/textoal/app/Session.java \
+                   app/src/main/java/com/textoal/app/MainActivity.java; do
+            if [ ! -s "$f" ]; then echo "::error::EKSIK VEYA BOS DOSYA: $f"; eksik=1; fi
+          done
+          exit $eksik
+
+      - name: Java kur
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle kur
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.7'
+
+      - name: APK derle
+        run: |
+          gradle :app:assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk textoal.apk
+
+      - name: APK yedegini yukle
+        uses: actions/upload-artifact@v6
+        with:
+          name: textoal-apk
+          path: textoal.apk
+
+      - name: Release olustur (telefondan direkt indirme)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ github.run_number }}-${{ github.run_attempt }}" textoal.apk \
+            --title "Textoal ${{ github.run_number }}" \
+            --notes "textoal.apk dosyasini telefona indirip kurun." \
+            --target "${{ github.sha }}"

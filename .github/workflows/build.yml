@@ -1,6 +1,7 @@
 name: APK Derle
 
 on:
+  push:
   workflow_dispatch:
 
 permissions:

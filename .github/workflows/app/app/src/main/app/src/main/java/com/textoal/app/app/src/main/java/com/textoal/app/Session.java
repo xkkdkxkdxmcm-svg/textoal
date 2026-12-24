@@ -270,7 +270,7 @@ public final class Session {
                 float l;
                 lock.lock();
                 try {
-                    l = trainer.step(batch, 0.004f);
+                    l = trainer.step(batch, b.dim > 100 ? 0.001f : 0.004f);
                 } finally {
                     lock.unlock();
                 }

@@ -21,7 +21,7 @@ import java.util.concurrent.locks.ReentrantLock;
 /** Veri, model ve egitim durumu. Ekran kapanip acilsa da uygulama yasadikca korunur. */
 public final class Session {
     static final int MAX_LEN = 128;
-    static final int[][] SIZES = {{64, 4, 1}, {96, 4, 2}, {128, 4, 3}}; // boyut, kafa, katman
+    static final int[][] SIZES = {{64, 4, 1}, {96, 4, 2}, {256, 8, 4}}; // boyut, kafa, katman
     static final String BASE_CHARS =
             " abcçdefgğhıijklmnoöpqrsştuüvwxyzâîûABCÇDEFGĞHIİJKLMNOÖPQRSŞTUÜVWXYZ"
             + "0123456789.,?!:;'\"()-+*/=%&@#_";

@@ -21,7 +21,8 @@ import java.util.concurrent.locks.ReentrantLock;
 /** Veri, model ve egitim durumu. Ekran kapanip acilsa da uygulama yasadikca korunur. */
 public final class Session {
     static final int MAX_LEN = 128;
-    static final int[][] SIZES = {{64, 4, 1}, {96, 4, 2}, {256, 8, 4}}; // boyut, kafa, katman
+    static final int[] LAYERS = {1, 2, 3, 4};           // secilebilen katman sayilari
+    static final int[] DIMS = {64, 96, 128, 256};       // katman basina noron = boyut x 4
     static final String BASE_CHARS =
             " abcçdefgğhıijklmnoöpqrsştuüvwxyzâîûABCÇDEFGĞHIİJKLMNOÖPQRSŞTUÜVWXYZ"
             + "0123456789.,?!:;'\"()-+*/=%&@#_";
@@ -212,7 +213,20 @@ public final class Session {
         return t != null && t.isAlive();
     }
 
-    synchronized void startTraining(final int size) {
+    /** Kayitli modelin {katman, boyut} ayari; model yoksa null. */
+    int[] config() {
+        Brain b = brain;
+        return b == null ? null : new int[]{b.nLayers, b.dim};
+    }
+
+    /** Secilen ayarla modelin kac agirligi olacagi (Brain ile ayni hesap). */
+    long estimate(int layers, int dim) {
+        long vocab = vocabulary(pairs).length() + Brain.SPECIAL;
+        return 2 * vocab * dim + (long) MAX_LEN * dim + 2 * dim
+                + layers * (12L * dim * dim + 9L * dim);
+    }
+
+    synchronized void startTraining(final int layers, final int dim) {
         if (training()) return;
         final List<Pair> data = pairs;
         if (data.isEmpty()) {
@@ -223,7 +237,7 @@ public final class Session {
         message = "Eğitim başlıyor...";
         worker = new Thread(new Runnable() {
             public void run() {
-                train(data, size);
+                train(data, layers, dim);
             }
         }, "egitim");
         worker.start();
@@ -237,15 +251,15 @@ public final class Session {
         saveNow = true;
     }
 
-    private void train(List<Pair> data, int size) {
+    private void train(List<Pair> data, int layers, int dim) {
         int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1));
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         try {
             lock.lock();
             try {
                 if (brain == null) {
-                    int[] s = SIZES[size];
-                    brain = new Brain(vocabulary(data), s[0], s[1], s[2], MAX_LEN,
+                    int heads = dim > 128 ? 8 : 4;
+                    brain = new Brain(vocabulary(data), dim, heads, layers, MAX_LEN,
                             System.nanoTime());
                 }
             } finally {
@@ -270,6 +284,7 @@ public final class Session {
                 float l;
                 lock.lock();
                 try {
+                    // buyuk modelde hizli ogrenme takilmaya yol aciyor
                     l = trainer.step(batch, b.dim > 100 ? 0.001f : 0.004f);
                 } finally {
                     lock.unlock();

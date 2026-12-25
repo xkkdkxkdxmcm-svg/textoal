@@ -33,7 +33,8 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView status;
     private Button trainButton, sendButton;
-    private Spinner size;
+    private Spinner layers, width;
+    private TextView estimate;
     private CheckBox creative;
     private EditText input;
     private LinearLayout chat;
@@ -42,8 +43,13 @@ public class MainActivity extends Activity {
     private final Runnable refresh = new Runnable() {
         public void run() {
             status.setText(session.status());
+            estimate.setText(String.format(new java.util.Locale("tr", "TR"),
+                    "Seçili ayar: %,d ağırlık",
+                    session.estimate(selectedLayers(), selectedDim())));
             boolean on = session.training();
             trainButton.setText(on ? "Durdur" : "Eğit");
+            layers.setEnabled(!on);
+            width.setEnabled(!on);
             if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             ui.postDelayed(this, 500);
@@ -80,19 +86,28 @@ public class MainActivity extends Activity {
                 }
             }
         }), weight());
-        size = new Spinner(this);
-        size.setAdapter(new ArrayAdapter<String>(this,
-                android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"Küçük", "Orta", "Büyük"}));
-        size.setSelection(1);
-        row1.addView(size, weight());
         root.addView(row1);
+
+        LinearLayout settings = row();
+        String[] layerNames = new String[Session.LAYERS.length];
+        for (int i = 0; i < layerNames.length; i++) layerNames[i] = Session.LAYERS[i] + " katman";
+        String[] widthNames = new String[Session.DIMS.length];
+        for (int i = 0; i < widthNames.length; i++) widthNames[i] = Session.DIMS[i] * 4 + " nöron";
+        layers = spinner(layerNames);
+        width = spinner(widthNames);
+        settings.addView(layers, weight());
+        settings.addView(width, weight());
+        root.addView(settings);
+        estimate = new TextView(this);
+        estimate.setTextColor(Color.LTGRAY);
+        root.addView(estimate);
+        showModelConfig();
 
         LinearLayout row2 = row();
         trainButton = button("Eğit", new View.OnClickListener() {
             public void onClick(View v) {
                 if (session.training()) session.stopTraining();
-                else session.startTraining(size.getSelectedItemPosition());
+                else train();
             }
         });
         row2.addView(trainButton, weight());
@@ -156,6 +171,57 @@ public class MainActivity extends Activity {
         super.onPause();
         ui.removeCallbacks(refresh);
         session.requestSave();
+    }
+
+    private Spinner spinner(String[] names) {
+        Spinner s = new Spinner(this);
+        s.setAdapter(new ArrayAdapter<String>(this,
+                android.R.layout.simple_spinner_dropdown_item, names));
+        return s;
+    }
+
+    private int selectedLayers() {
+        return Session.LAYERS[layers.getSelectedItemPosition()];
+    }
+
+    private int selectedDim() {
+        return Session.DIMS[width.getSelectedItemPosition()];
+    }
+
+    /** Kutulari kayitli modelin ayarina getirir; model yoksa 2 katman, 384 noron. */
+    private void showModelConfig() {
+        int[] c = session.config();
+        int layerAt = 1, widthAt = 1;
+        if (c != null) {
+            for (int i = 0; i < Session.LAYERS.length; i++) if (Session.LAYERS[i] == c[0]) layerAt = i;
+            for (int i = 0; i < Session.DIMS.length; i++) if (Session.DIMS[i] == c[1]) widthAt = i;
+        }
+        layers.setSelection(layerAt);
+        width.setSelection(widthAt);
+    }
+
+    /** Ayar degistiyse eski modeli silmeden once sorar. */
+    private void train() {
+        final int l = selectedLayers(), d = selectedDim();
+        int[] c = session.config();
+        if (c == null || (c[0] == l && c[1] == d)) {
+            session.startTraining(l, d);
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setMessage("Ayar değişti. Eski model silinip sıfırdan eğitilsin mi?")
+                .setPositiveButton("Evet", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dialog, int which) {
+                        session.reset();
+                        session.startTraining(l, d);
+                    }
+                })
+                .setNegativeButton("Vazgeç", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dialog, int which) {
+                        showModelConfig();
+                    }
+                })
+                .show();
     }
 
     private void send() {
